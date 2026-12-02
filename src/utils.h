@@ -52,7 +52,7 @@
 #define da_enqueue(da, value)\
     do {\
         da_reserve((da), 1);\
-        (da)->data[((da)->back + (da)->count++) % (da)->capacity] = (value);\
+        (da)->data[((da)->front + (da)->count++) % (da)->capacity] = (value);\
     } while (0)
 
 #define da_append_raw(da, other, other_count)\
@@ -65,14 +65,14 @@
 #define da_append(da, other) da_append_raw((da), (other)->data, (other)->count)
 
 #define da_at(da, i) (da)->data[assert((da)->count > i), i]
-#define da_queue_at(da, i) (da)->data[assert((da)->count > i), ((da)->back + i) % (da)->capacity]
+#define da_queue_at(da, i) (da)->data[assert((da)->count > i), ((da)->front + i) % (da)->capacity]
 #define da_first(da) (da)->data[assert((da)->count > 0), 0]
 #define da_last(da) (da)->data[assert((da)->count > 0), (da)->count - 1]
 #define da_pop(da) (da)->data[assert((da)->count > 0), --(da)->count]
 #define da_dequeue(da) (da)->data[assert((da)->count > 0),\
                                   --(da)->count,\
-                                  (da)->back = ((da)->back + 1) % (da)->capacity,\
-                                  ((da)->back == 0 ? (da)->capacity : (da)->back) - 1]
+                                  (da)->front = ((da)->front + 1) % (da)->capacity,\
+                                  ((da)->front == 0 ? (da)->capacity : (da)->front) - 1]
 
 // Command and Building
 typedef struct {
@@ -142,9 +142,9 @@ bool sv_parse_any_char(char *out, String_View *sv);
 bool sv_parse_char(String_View *sv, char expect);
 bool sv_parse_char_if(char *out, String_View *sv, int (*pred)(int));
 bool sv_parse_sv(String_View *sv, String_View expect);
-bool sv_parse_size_t(size_t *n, String_View *sv);
-bool sv_parse_int(int *i, String_View *sv);
-bool sv_parse_float(float *f, String_View *sv);
+bool sv_parse_size_t(size_t *out, String_View *sv);
+bool sv_parse_int(int *out, String_View *sv);
+bool sv_parse_float(float *out, String_View *sv);
 bool sv_parse_strlit(String_View *out, String_View *sv);
 
 #endif                          // UTILS_H
@@ -490,31 +490,32 @@ bool sv_parse_sv(String_View *sv, String_View expect) {
     }
 }
 
-bool sv_parse_size_t(size_t *n, String_View *sv) {
+bool sv_parse_size_t(size_t *out, String_View *sv) {
     char ch;
 
     if (!sv_parse_char_if(&ch, sv, isdigit)) return false;
-    *n = ch - '0';
+    *out = ch - '0';
 
     while (sv_parse_char_if(&ch, sv, isdigit)) {
-	*n *= 10;
-	*n += ch - '0';
+	*out *= 10;
+	*out += ch - '0';
     }
 
     return true;
 }
 
-bool sv_parse_int(int *i, String_View *sv) {
+bool sv_parse_int(int *out, String_View *sv) {
     String_View backup = *sv;
     bool neg = sv_parse_char(sv, '-');
-    *i = 0;
+    size_t n = 0;
 
-    if (!sv_parse_size_t((size_t*)i, sv)) {
+    if (!sv_parse_size_t(&n, sv)) {
 	*sv = backup;
 	return false;
     }
 
-    if (neg) *i *= -1;
+    *out = (int)n;
+    if (neg) *out *= -1;
     return true;
 }
 
@@ -565,7 +566,6 @@ bool sv_parse_strlit(String_View *out, String_View *sv) {
     while (sv_parse_any_char(&ch, sv)) {
 	switch (ch) {
 	case '"':
-	    da_push(&sb, '\0');
 	    *out = sv_from_sb(sb);
 	    return true;
 	case '\\':

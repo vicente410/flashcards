@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
         cmd_append(&cmd, "-brf");
         cmd_append(&cmd, "src/main.c", "src/utils.h");
         if (cmd_run(&cmd) != 0) return 1;
-        
+
         remove("src/main.c~");
         remove("src/utils.h~");
 
